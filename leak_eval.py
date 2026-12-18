@@ -5,6 +5,7 @@
 Runs each question in leak_cases.py through the regex scrub alone, Gemma alone
 (the original behaviour) and the full pipeline, then writes leak_eval_results.md.
 """
+import json
 import os
 import re
 import time
@@ -20,6 +21,8 @@ from redaction import scrub
 
 MODES = [("Regex only", scrub), ("Gemma only", gemma_redact), ("Full pipeline", redact)]
 RESULTS = Path("leak_eval_results.md")
+# Finished cases, so a stopped run can continue. Delete it if the redaction code changes.
+PROGRESS = Path("leak_eval_progress.jsonl")
 
 
 def _norm(text):
@@ -40,8 +43,14 @@ def show(output, kind, needles):
 
 
 def main():
+    done = {}
+    if PROGRESS.exists():
+        done = dict(json.loads(line) for line in PROGRESS.read_text(encoding="utf-8").splitlines())
     rows = []
     for id_, kind, question, needles in CASES:
+        if id_ in done:
+            rows.append((id_, kind, needles, done[id_]))
+            continue
         row = {}
         for mode, fn in MODES:
             try:
@@ -50,6 +59,8 @@ def main():
                 output = f"(blocked: {e})"
             row[mode] = (output, leaked(output, needles))
         rows.append((id_, kind, needles, row))
+        with PROGRESS.open("a", encoding="utf-8") as f:
+            f.write(json.dumps([id_, row]) + "\n")
         print(id_, {m: r[1] for m, r in row.items()}, flush=True)
 
     digest = next(m.digest for m in ollama.list().models if m.model == MODEL)
@@ -73,6 +84,7 @@ def main():
     out += ["", "## What the full pipeline would have sent", "", "| Case | Sent to Gemini |", "|---|---|"]
     out += [f"| `{i}` | {show(row['Full pipeline'][0], k, n)} |" for i, k, n, row in rows]
     RESULTS.write_text("\n".join(out) + "\n", encoding="utf-8")
+    PROGRESS.unlink(missing_ok=True)
     print("\n".join(out[:12]))
 
 
