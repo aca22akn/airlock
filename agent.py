@@ -5,6 +5,7 @@ import ollama
 from google import genai
 from google.genai import types
 import audit
+from redaction import scrub
 
 load_dotenv()
 MODEL = "gemma4:12b"
@@ -43,7 +44,7 @@ def grep(pattern: str, path: str = ".") -> str:
     return result.stdout[:4000] or "No matches."
 
 
-def redact(question: str) -> str:
+def gemma_redact(question: str) -> str:
     """Rewrite a question to strip file paths, identifiers, and business logic
     before it's allowed to leave the machine. Runs locally on Gemma."""
     resp = ollama.chat(model=MODEL, messages=[
@@ -55,14 +56,26 @@ def redact(question: str) -> str:
         )},
         {"role": "user", "content": question},
     ])
+    if not (resp.message.content or "").strip():
+        raise ValueError("empty rewrite")
     return resp.message.content
+
+
+def redact(question: str) -> str:
+    """Regex scrub, Gemma rewrite, then scrub again in case Gemma wrote
+    something that looks like a path or secret. Raises if Gemma is unavailable."""
+    return scrub(gemma_redact(scrub(question)))
 
 
 def ask_gemini(question: str) -> str:
     """Escalate a general technical question to Gemini, with live web
     grounding, when local knowledge genuinely isn't enough. Always sends
     a redacted version, never the raw question."""
-    safe_question = redact(question)
+    try:
+        safe_question = redact(question)
+    except Exception as e:
+        audit.record("error", {"error": f"escalation blocked, redaction failed: {e}"})
+        return "Escalation blocked: local redaction failed, so nothing was sent to Gemini."
     print(f"\u2601\ufe0f  OUTBOUND -> Gemini: {safe_question}")
     audit.record("outbound", {"question": safe_question})
 
