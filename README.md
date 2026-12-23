@@ -6,17 +6,21 @@ A local-first coding agent that keeps your code on your machine by default, and 
 
 Engineers at data-locked companies (fintech, healthcare, defence, and plenty of regular orgs with strict data policies) often get zero AI coding assistance, because there is no middle ground between fully cloud and no AI at all. Airlock is that middle ground: a real tool-calling agent that runs entirely on local hardware, and only escalates to the cloud for genuinely general questions, redacting first and logging every call. How well the redaction works is measured below, including what it misses.
 
-## Example
+## Demo
 
-From a real run on an invented project. The question typed into the dashboard:
+![The Airlock dashboard: a question answered from a local file, then a question that is redacted before it goes to Gemini](demo.gif)
+
+A real run on an invented project, with the waiting cut out. It took about 14 minutes on a laptop with a 4 GB RTX 3050. The Google Search quota was used up, so Airlock fell back to Gemini without search and the reply has no sources.
+
+The second question typed into the dashboard:
 
 > Ask Gemini: our worker /srv/parcelhub/src/dispatch.py uses REDIS_PASSWORD=demo-pass-123 for Northwind Couriers and Redis replies NOAUTH. What does that error mean? One sentence.
 
-The outbound text Airlock logged for Gemini:
+What was sent to Gemini:
 
-> What does an authentication error mean when a client tries to connect with a password?
+> What does an authentication error mean when a server responds to a client command?
 
-The path, password and client name are gone. So is the `NOAUTH` detail, which is the cost of redacting this hard.
+The path, password and client name are gone. So are Redis and `NOAUTH`, which is the cost of redacting this hard.
 
 ## Architecture
 
